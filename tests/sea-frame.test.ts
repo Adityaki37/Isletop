@@ -25,13 +25,22 @@ function coastalSlots(b: Board): Slot[] {
     const e = b.edges[id], a = b.vertices[e.a], c = b.vertices[e.b];
     return Math.atan2((a.y + c.y) / 2 - cy, (a.x + c.x) / 2 - cx);
   };
-  return b.edges.filter(e => e.tiles.length === 1).sort((a, c) => angle(a.id) - angle(c.id))
+  const edges = b.edges.filter(e => e.tiles.length === 1).sort((a, c) => angle(a.id) - angle(c.id));
+  // Anchor at the northwest edge of the top-left tile.
+  const [a, c] = b.tiles[0].vertices.slice(4, 6);
+  const start = edges.findIndex(e => e.a === a && e.b === c);
+  assert(start >= 0);
+  return [...edges.slice(start), ...edges.slice(0, start)]
     .map(e => b.ports.find(p => p.edge === e.id)?.resource ?? null);
 }
 function matchesPhysicalFrames(slots: Slot[], insertsPerSide: number[], inserts: Slot[]) {
   // The frame has no absolute top: compare every cyclic rotation against
   // the real printed pieces and the separate extension-piece inventory.
-  for (let rotation = 0; rotation < slots.length; rotation++) {
+  const extension = slots.length === 38;
+  const inventory = extension
+    ? printedPieces.map(p => JSON.stringify([...p].reverse())).sort()
+    : pieceInventory;
+  for (let rotation = 0; rotation < (extension ? 1 : slots.length); rotation++) {
     const cycle = [...slots.slice(rotation), ...slots.slice(0, rotation)];
     const pieces: string[] = [], small: Slot[] = [];
     let offset = 0, valid = true;
@@ -44,11 +53,21 @@ function matchesPhysicalFrames(slots: Slot[], insertsPerSide: number[], inserts:
         offset += 2;
       }
     }
-    if (valid && JSON.stringify(pieces.sort()) === JSON.stringify(pieceInventory)
+    if (valid && JSON.stringify(pieces.sort()) === JSON.stringify(inventory)
       && JSON.stringify(small.sort()) === JSON.stringify([...inserts].sort())) return true;
   }
   return false;
 }
+
+test("unshuffled 5–6 docks match the 2025 extension diagram on page 2", () => {
+  for (const players of [5, 6]) {
+    const slots = coastalSlots(makeBaseBoard(players, "base", () => 0.99999));
+    assert.deepEqual(slots.flatMap((port, i) => port ? [[i, port]] : []), [
+      [0, "any"], [3, "sheep"], [7, "any"], [12, "any"], [15, "brick"],
+      [18, "sheep"], [21, "ore"], [24, "any"], [27, "wheat"], [30, "any"], [33, "wood"],
+    ]);
+  }
+});
 
 test("Base harbors shuffle as intact 2025 sea frames and retain the correct extension inventory", () => {
   for (const n of [2, 3, 4, 5, 6, 7, 8, 9, 10, 11, 12]) {

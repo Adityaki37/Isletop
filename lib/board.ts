@@ -75,32 +75,57 @@ const SEA_FRAMES: (Port["resource"] | null)[][] = [
   [null, "wheat", null, null, "any"],
 ];
 
+// 2025 5–6 extension, pp. 2 and 4. Walk clockwise from the upper-left
+// edge of the first hex. The short top and bottom spans have no insert.
+function extensionPorts(coast: Edge[], rng: () => number): Port[] {
+  type Slot = Port["resource"] | null;
+  const [a, b, c, d] = shuffle<Slot>([null, "sheep", "any", null], rng);
+  // undefined means no insert, null means a blank two-edge insert.
+  const before = [d, undefined, a, b, undefined, c];
+  // Each occupied insert ends at a joint. Reserve a single-port frame
+  // after it so two ports never share the same settlement vertex.
+  const singles = shuffle<Port["resource"]>(["ore", "wood", "any"], rng);
+  const remaining = shuffle<Slot[]>([
+    ["any", null, null, "sheep", null],
+    [null, null, singles.pop()!, null, null],
+    ["any", null, null, "brick", null],
+    ["any", null, null, "wheat", null],
+  ], rng);
+  const slots: Slot[] = [];
+  for (let side = 0; side < before.length; side++) {
+    const insert = before[side];
+    if (insert) slots.push(null, null, singles.shift()!, null, null);
+    else slots.push(...remaining.shift()!);
+    const next = before[(side + 1) % before.length];
+    if (next !== undefined) slots.push(null, next);
+  }
+  // orderedCoast starts at the apex, one edge past the first joint.
+  slots.push(slots.shift()!);
+  return slots.flatMap((resource, i) =>
+    resource === null ? [] : [{ resource, edge: coast[i].id }],
+  );
+}
+
 function seaFramePorts(
   coast: Edge[],
   landTiles: number,
   rng: () => number,
 ): Port[] {
+  if (landTiles === 30) return extensionPorts(coast, rng);
   const frames = shuffle(SEA_FRAMES, rng);
-  // The 5–6 extension shuffles four two-edge inserts between the large
-  // frames: two empty, one generic and one wool harbor (2025, page 4).
-  // Our larger islands extend this same scheme using their existing inventory.
   const insertTypes: (Port["resource"] | null)[] =
     landTiles === 19
       ? []
-      : landTiles === 30
-        ? [null, null, "any", "sheep"]
-        : landTiles === 37
-          ? [null, null, null, "any", "any", "sheep"]
-          : [null, null, null, null, null, ...RESOURCES, "any", "any"];
+      : landTiles === 37
+        ? [null, null, null, "any", "any", "sheep"]
+        : [null, null, null, null, null, ...RESOURCES, "any", "any"];
   const inserts = shuffle(insertTypes, rng);
   const insertsPerSide =
     landTiles === 19
       ? [0, 0, 0, 0, 0, 0]
-      : landTiles === 30
-        ? [0, 1, 1, 0, 1, 1]
-        : landTiles === 37
-          ? [1, 1, 1, 1, 1, 1]
-          : [2, 2, 2, 2, 2, 2];
+      : landTiles === 37
+        ? [1, 1, 1, 1, 1, 1]
+        : [2, 2, 2, 2, 2, 2];
   const slots: (Port["resource"] | null)[] = [];
   for (let side = 0; side < frames.length; side++) {
     slots.push(...frames[side]);
