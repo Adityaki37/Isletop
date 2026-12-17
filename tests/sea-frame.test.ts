@@ -6,18 +6,7 @@ import { seededRandom } from "./seeded-game";
 import { createGame, player, addPlayer, applyAction, actor, view, normalizeGame, bankRate } from "../lib/game";
 import { chooseMove } from "./autoplay";
 
-// Independent fixture for the six sea-frame pieces.
-// Do not derive it from the production frame definitions.
 type Slot = Port["resource"] | null;
-const printedPieces: Slot[][] = [
-  [null, null, "any", null, null],
-  [null, null, "wood", null, null],
-  [null, "sheep", null, null, "any"],
-  [null, "brick", null, null, "any"],
-  [null, null, "ore", null, null],
-  [null, "wheat", null, null, "any"],
-];
-const pieceInventory = printedPieces.map(p => JSON.stringify(p)).sort();
 function coastalSlots(b: Board): Slot[] {
   const cx = (Math.min(...b.vertices.map(v => v.x)) + Math.max(...b.vertices.map(v => v.x))) / 2;
   const cy = (Math.min(...b.vertices.map(v => v.y)) + Math.max(...b.vertices.map(v => v.y))) / 2;
@@ -33,35 +22,9 @@ function coastalSlots(b: Board): Slot[] {
   return [...edges.slice(start), ...edges.slice(0, start)]
     .map(e => b.ports.find(p => p.edge === e.id)?.resource ?? null);
 }
-function matchesPhysicalFrames(slots: Slot[], insertsPerSide: number[], inserts: Slot[]) {
-  // The frame has no absolute top: compare every cyclic rotation against
-  // the real printed pieces and the separate extension-piece inventory.
-  const extension = slots.length === 38;
-  const inventory = extension
-    ? printedPieces.map(p => JSON.stringify([...p].reverse())).sort()
-    : pieceInventory;
-  for (let rotation = 0; rotation < (extension ? 1 : slots.length); rotation++) {
-    const cycle = [...slots.slice(rotation), ...slots.slice(0, rotation)];
-    const pieces: string[] = [], small: Slot[] = [];
-    let offset = 0, valid = true;
-    for (const n of insertsPerSide) {
-      pieces.push(JSON.stringify(cycle.slice(offset, offset + 5)));
-      offset += 5;
-      for (let i = 0; i < n; i++) {
-        if (cycle[offset] !== null) valid = false;
-        small.push(cycle[offset + 1]);
-        offset += 2;
-      }
-    }
-    if (valid && JSON.stringify(pieces.sort()) === JSON.stringify(inventory)
-      && JSON.stringify(small.sort()) === JSON.stringify([...inserts].sort())) return true;
-  }
-  return false;
-}
-
-test("unshuffled 5–6 docks match the 2025 extension diagram on page 2", () => {
+test("5–6 docks match the 2025 extension diagram on page 2", () => {
   for (const players of [5, 6]) {
-    const slots = coastalSlots(makeBaseBoard(players, "base", () => 0.99999));
+    const slots = coastalSlots(makeBaseBoard(players, "baseRandom", seededRandom(players)));
     assert.deepEqual(slots.flatMap((port, i) => port ? [[i, port]] : []), [
       [0, "any"], [3, "sheep"], [7, "any"], [12, "any"], [15, "brick"],
       [18, "sheep"], [21, "ore"], [24, "any"], [27, "wheat"], [30, "any"], [33, "wood"],
@@ -69,26 +32,26 @@ test("unshuffled 5–6 docks match the 2025 extension diagram on page 2", () => 
   }
 });
 
-test("Base harbors shuffle as intact 2025 sea frames and retain the correct extension inventory", () => {
-  for (const n of [2, 3, 4, 5, 6, 7, 8, 9, 10, 11, 12]) {
-    const insertCounts = n <= 4 ? [0, 0, 0, 0, 0, 0] : n <= 6 ? [0, 1, 1, 0, 1, 1]
-      : n <= 8 ? [1, 1, 1, 1, 1, 1] : [2, 2, 2, 2, 2, 2];
-    const insertTypes: Slot[] = n <= 4 ? [] : n <= 6 ? [null, null, "any", "sheep"]
-      : n <= 8 ? [null, null, null, "any", "any", "sheep"]
-        : [null, null, null, null, null, ...RESOURCES, "any", "any"];
+test("Base and Randomized keep the same docks and trades while terrain changes", () => {
+  for (let players = 1; players <= 12; players++) {
+    const reference = makeBaseBoard(players, "base", seededRandom(1));
+    const size = reference.tiles.length;
+    const counts = size === 19 ? [4, 1, 1, 1, 1, 1] : size === 30 ? [5, 1, 1, 2, 1, 1]
+      : size === 37 ? [6, 1, 1, 2, 1, 1] : [6, 2, 2, 2, 2, 2];
+    assert.deepEqual(["any", ...RESOURCES].map(r => reference.ports.filter(p => p.resource === r).length), counts);
+    assert(reference.ports.every(p => reference.edges[p.edge].tiles.length === 1));
+    assert.equal(new Set(reference.ports.flatMap(p => {
+      const edge = reference.edges[p.edge];
+      return [edge.a, edge.b];
+    })).size, reference.ports.length * 2);
     for (const map of ["base", "baseRandom"] as const) {
-      const dockLayouts = new Set<string>(), harborLayouts = new Set<string>();
+      const terrains = new Set<string>();
       for (let seed = 1; seed <= 100; seed++) {
-        const b = makeBaseBoard(n, map, seededRandom(seed));
-        assert(matchesPhysicalFrames(coastalSlots(b), insertCounts, insertTypes), `${map}/${n}/${seed}: split or changed a printed frame`);
-        assert.equal(new Set(b.ports.map(p => p.edge)).size, b.ports.length);
-        assert(b.ports.every(p => b.edges[p.edge].tiles.length === 1));
-        assert.equal(new Set(b.ports.flatMap(p => [b.edges[p.edge].a, b.edges[p.edge].b])).size, b.ports.length * 2);
-        dockLayouts.add(JSON.stringify(b.ports.map(p => p.edge).sort((a, c) => a - c)));
-        harborLayouts.add(JSON.stringify(b.ports));
+        const b = makeBaseBoard(players, map, seededRandom(seed));
+        assert.deepEqual(b.ports, reference.ports);
+        terrains.add(JSON.stringify(b.tiles.map(t => t.resource)));
       }
-      assert(dockLayouts.size >= 15, `${map}/${n}: dock positions must also change`);
-      assert(harborLayouts.size > 50, `${map}/${n}: frame order must change`);
+      assert(terrains.size > 1);
     }
   }
 });

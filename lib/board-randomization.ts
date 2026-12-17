@@ -66,12 +66,5 @@ export function randomizeScenarioBoard(
   const reds = new Set(positions);
   for (const tile of productive)
     tile.number = reds.has(tile.id) ? red.pop()! : other.pop()!;
-  const ports = shuffle(
-    board.ports.map((p) => p.resource),
-    rng,
-  );
-  board.ports.forEach((port, i) => {
-    port.resource = ports[i];
-  });
   return board;
 }

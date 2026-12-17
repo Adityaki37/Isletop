@@ -103,10 +103,7 @@ test("all Seafarers player-count variants randomize without moving scenario geog
           b.tiles.map((t) => t.number).sort(),
           initial.tiles.map((t) => t.number).sort(),
         );
-        assert.deepEqual(
-          b.ports.map((p) => p.edge),
-          initial.ports.map((p) => p.edge),
-        );
+        assert.deepEqual(b.ports, initial.ports);
         assert.equal(b.robber, initial.robber);
         assert.equal(b.pirate, initial.pirate);
       }
@@ -121,6 +118,7 @@ test("custom maps also receive fresh contents while preserving their island foot
     const samples = new Set<string>();
     for (let seed = 1; seed <= 20; seed++) {
       const b = makeBaseBoard(4, map, rng(seed));
+      assert.deepEqual(b.ports, first.ports);
       valid(b);
       samples.add(signature(b));
       assert.deepEqual(
@@ -228,9 +226,11 @@ test("Cities & Knights and combined scenarios size from seated players, includin
 test("rematch preview reshuffles, and normalization preserves an existing active board", () => {
   const g = createGame("BOARD2", player("0", "Host"), 8, false, "base");
   for (let p = 1; p < 4; p++) addPlayer(g, player(String(p), "Seat " + p));
+  const ports = structuredClone(g.board.ports);
   const before = signature(g.board);
   refreshLobbyBoard(g);
   assert.notEqual(signature(g.board), before);
+  assert.deepEqual(g.board.ports, ports);
   g.players.forEach((p) => (p.ready = true));
   applyAction(g, 0, { type: "start" });
   const started = signature(g.board);

@@ -63,80 +63,35 @@ export function shuffle<T>(a: T[], rng = secureRandom): T[] {
   return b;
 }
 
-// Harbor groups on the six sea-frame pieces.
-// Offsets follow each five-edge piece clockwise.
-// Keep these groups intact: the variable setup shuffles frames, not tokens.
-const SEA_FRAMES: (Port["resource"] | null)[][] = [
-  [null, null, "any", null, null],
-  [null, null, "wood", null, null],
-  [null, "sheep", null, null, "any"],
-  [null, "brick", null, null, "any"],
-  [null, null, "ore", null, null],
-  [null, "wheat", null, null, "any"],
-];
+// Clockwise coastal edge offsets from the northwest edge of the first tile.
+// The 30- and 38-edge coasts use the fixed base and 5–6 extension layouts.
+// Larger custom islands have their own fixed arrangements.
+const HARBORS: Record<number, readonly [number, Port["resource"]][]> = {
+  30: [
+    [0, "any"], [3, "sheep"], [7, "any"], [10, "any"], [13, "brick"],
+    [17, "ore"], [20, "any"], [23, "wheat"], [27, "wood"],
+  ],
+  38: [
+    [0, "any"], [3, "sheep"], [7, "any"], [12, "any"], [15, "brick"],
+    [18, "sheep"], [21, "ore"], [24, "any"], [27, "wheat"], [30, "any"], [33, "wood"],
+  ],
+  42: [
+    [0, "any"], [3, "sheep"], [6, "any"], [9, "ore"],
+    [14, "any"], [17, "brick"], [20, "sheep"], [23, "wood"],
+    [28, "any"], [31, "wheat"], [34, "any"], [37, "any"],
+  ],
+  54: [
+    [0, "any"], [3, "sheep"], [6, "ore"], [9, "any"],
+    [13, "brick"], [16, "any"], [20, "wood"], [23, "wheat"],
+    [27, "any"], [30, "ore"], [33, "sheep"], [36, "any"],
+    [40, "wood"], [43, "brick"], [47, "any"], [50, "wheat"],
+  ],
+};
 
-// 2025 5–6 extension, pp. 2 and 4. Walk clockwise from the upper-left
-// edge of the first hex. The short top and bottom spans have no insert.
-function extensionPorts(coast: Edge[], rng: () => number): Port[] {
-  type Slot = Port["resource"] | null;
-  const [a, b, c, d] = shuffle<Slot>([null, "sheep", "any", null], rng);
-  // undefined means no insert, null means a blank two-edge insert.
-  const before = [d, undefined, a, b, undefined, c];
-  // Each occupied insert ends at a joint. Reserve a single-port frame
-  // after it so two ports never share the same settlement vertex.
-  const singles = shuffle<Port["resource"]>(["ore", "wood", "any"], rng);
-  const remaining = shuffle<Slot[]>([
-    ["any", null, null, "sheep", null],
-    [null, null, singles.pop()!, null, null],
-    ["any", null, null, "brick", null],
-    ["any", null, null, "wheat", null],
-  ], rng);
-  const slots: Slot[] = [];
-  for (let side = 0; side < before.length; side++) {
-    const insert = before[side];
-    if (insert) slots.push(null, null, singles.shift()!, null, null);
-    else slots.push(...remaining.shift()!);
-    const next = before[(side + 1) % before.length];
-    if (next !== undefined) slots.push(null, next);
-  }
-  // orderedCoast starts at the apex, one edge past the first joint.
-  slots.push(slots.shift()!);
-  return slots.flatMap((resource, i) =>
-    resource === null ? [] : [{ resource, edge: coast[i].id }],
-  );
-}
-
-function seaFramePorts(
-  coast: Edge[],
-  landTiles: number,
-  rng: () => number,
-): Port[] {
-  if (landTiles === 30) return extensionPorts(coast, rng);
-  const frames = shuffle(SEA_FRAMES, rng);
-  const insertTypes: (Port["resource"] | null)[] =
-    landTiles === 19
-      ? []
-      : landTiles === 37
-        ? [null, null, null, "any", "any", "sheep"]
-        : [null, null, null, null, null, ...RESOURCES, "any", "any"];
-  const inserts = shuffle(insertTypes, rng);
-  const insertsPerSide =
-    landTiles === 19
-      ? [0, 0, 0, 0, 0, 0]
-      : landTiles === 37
-        ? [1, 1, 1, 1, 1, 1]
-        : [2, 2, 2, 2, 2, 2];
-  const slots: (Port["resource"] | null)[] = [];
-  for (let side = 0; side < frames.length; side++) {
-    slots.push(...frames[side]);
-    for (let i = 0; i < insertsPerSide[side]; i++)
-      slots.push(null, inserts.shift()!);
-  }
-  if (slots.length !== coast.length)
-    throw new Error("Sea frame does not fit the island coast.");
-  return slots.flatMap((resource, i) =>
-    resource === null ? [] : [{ resource, edge: coast[i].id }],
-  );
+function seaFramePorts(coast: Edge[]): Port[] {
+  const layout = HARBORS[coast.length];
+  if (!layout) throw new Error("Sea frame does not fit the island coast.");
+  return layout.map(([offset, resource]) => ({ resource, edge: coast[offset].id }));
 }
 
 // Walk the actual coastal cycle. Sorting endpoint angles can misorder edges
@@ -165,6 +120,8 @@ function orderedCoast(edges: Edge[], vertices: Vertex[]): Edge[] {
   } while (vertex !== start);
   if (ordered.length !== coast.length)
     throw new Error("Island coast must form one cycle.");
+  // The walk starts at the apex. Its incoming edge is the first dock slot.
+  ordered.unshift(ordered.pop()!);
   return ordered;
 }
 export function makeBoard(players = 4, rng = secureRandom): Board {
@@ -262,7 +219,7 @@ export function makeBoard(players = 4, rng = secureRandom): Board {
     v.x -= minX;
     v.y -= minY;
   });
-  const ports = seaFramePorts(orderedCoast(edges, vertices), n, rng);
+  const ports = seaFramePorts(orderedCoast(edges, vertices));
   return {
     tiles,
     vertices,

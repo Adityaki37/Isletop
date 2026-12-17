@@ -77,12 +77,12 @@ export function baseMapDescription(map: BaseMap) {
   return map === "lakes"
     ? "A fixed 39-land-tile island with four lakes and twelve ports. Roads follow land and lake shores; water does not produce resources."
     : map === "baseRandom"
-      ? "A newly generated board every game. Terrain and numbers are shuffled; 6s and 8s stay apart. Harbors move together on shuffled sea-frame pieces."
-      : "Number tokens follow the standard sequence around the island, skipping the desert. Terrain is randomized and harbor groups move with shuffled sea-frame pieces.";
+      ? "Terrain and numbers shuffle each game. 6s and 8s stay apart. Harbor locations and trade types stay fixed."
+      : "Number tokens follow the standard sequence around the island, skipping the desert. Terrain is randomized. Harbor locations and trade types stay fixed.";
 }
 
 // A–R number tokens from the standard variable setup, skipping the desert.
-// Random terrain and ports are shared with Base Random; its numbers are shuffled.
+// Both maps use fixed ports. Base Random also shuffles number tokens.
 const CLASSIC_NUMBERS = [
   5, 2, 6, 3, 8, 10, 9, 12, 11, 4, 8, 10, 9, 4, 5, 6, 3, 11,
 ];
