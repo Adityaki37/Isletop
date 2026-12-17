@@ -1,5 +1,5 @@
 import { MAX_PLAYERS } from "./player-colors";
-import { nextTurnSeat, seatsAfter, seatsInTurnOrder } from "./turn-order";
+import { usesPairedTurns, nextTurnSeat, seatsAfter, seatsInTurnOrder } from "./turn-order";
 import { usesSeafarers, usesCitiesKnights } from "./game-modes";
 import { robberCandidates } from "./robber-strategy";
 import { cardFeedbackForViewer, recordCardFeedback, type CardTransfer } from "./card-feedback";
@@ -265,6 +265,7 @@ export type Game = {
   friendlyRobber: boolean;
   hideBank: boolean;
   botTakeover: boolean;
+  pairedTurns: boolean;
   turnSeconds: number;
   deadline: number | null;
   clockKey: string | null;
@@ -296,6 +297,8 @@ export type Game = {
   resume: "roll" | "action";
   freeRoads: number;
   devPlayed: boolean;
+  // Original roller while the second player takes their action phase.
+  pairedLeader: number | null;
   specialQueue: number[];
   specialRequests: number[];
   specialPlayer: number | null;
@@ -358,6 +361,7 @@ export type Action = {
   friendlyRobber?: boolean;
   hideBank?: boolean;
   botTakeover?: boolean;
+  pairedTurns?: boolean;
   turnSeconds?: number;
   enabled?: boolean;
   color?: number;
@@ -462,6 +466,7 @@ export function createGame(
     friendlyRobber: false,
     hideBank: false,
     botTakeover: true,
+    pairedTurns: false,
     turnSeconds:
       mode === "solo" ? 0 : mode === "rush" ? 5 : mode === "duel" ? 30 : 60,
     deadline: null,
@@ -491,6 +496,7 @@ export function createGame(
     resume: "action",
     freeRoads: 0,
     devPlayed: false,
+    pairedLeader: null,
     specialQueue: [],
     specialRequests: [],
     specialPlayer: null,
@@ -868,7 +874,8 @@ function start(g: Game, now: number, rng: () => number) {
   log(g, `Turn order: ${g.turnOrder.map((seat) => g.players[seat].name).join(" → ")}.`);
 }
 function normalTurn(g: Game) {
-  g.active = nextTurnSeat(g, g.active);
+  g.active = nextTurnSeat(g, g.pairedLeader ?? g.active);
+  g.pairedLeader = null;
   g.turn++;
   g.phase = "roll";
   g.specialPlayer = null;
@@ -881,6 +888,22 @@ function normalTurn(g: Game) {
 }
 function endTurn(g: Game) {
   g.offers = [];
+  if (usesPairedTurns(g)) {
+    if (g.pairedLeader !== null) {
+      normalTurn(g);
+      return;
+    }
+    // Both players share one production roll. Each gets their own action
+    // allowance, including any card or ship move available this turn.
+    g.pairedLeader = g.active;
+    g.active = seatsAfter(g, g.active)[2];
+    g.phase = "action";
+    g.devPlayed = false;
+    g.shipMoved = false;
+    log(g, `${g.players[g.active].name} takes the paired action phase.`);
+    checkWin(g);
+    return;
+  }
   if (g.boardPlayers > 4) {
     g.specialQueue = seatsAfter(g, g.active);
     nextSpecial(g);
@@ -1186,6 +1209,7 @@ function performAction(
     return;
   }
   if (a.type === "specialBuild") {
+    requireRule(!usesPairedTurns(g), "Paired turns replace special building requests.");
     requireRule(
       g.boardPlayers > 4 && g.mode !== "rush",
       "Special building is available on expanded turn-based tables.",
@@ -1359,7 +1383,7 @@ function performAction(
             a.text.length <= 40,
           "Choose a room name with 1–40 characters.",
         );
-      for (const field of ["public", "friendlyRobber", "hideBank", "botTakeover"] as const)
+      for (const field of ["public", "friendlyRobber", "hideBank", "botTakeover", "pairedTurns"] as const)
         if (a[field] !== undefined)
           requireRule(typeof a[field] === "boolean", "Invalid room setting.");
       const before = JSON.stringify([
@@ -1373,6 +1397,7 @@ function performAction(
         g.friendlyRobber,
         g.hideBank,
         g.botTakeover,
+        g.pairedTurns,
         g.turnSeconds,
       ]);
       if (switching) {
@@ -1408,6 +1433,7 @@ function performAction(
       if (a.friendlyRobber !== undefined) g.friendlyRobber = a.friendlyRobber;
       if (a.hideBank !== undefined) g.hideBank = a.hideBank;
       if (a.botTakeover !== undefined) g.botTakeover = a.botTakeover;
+      if (a.pairedTurns !== undefined) g.pairedTurns = a.pairedTurns;
       if (a.public !== undefined) g.public = a.public;
       if (a.text !== undefined) g.title = a.text.trim();
       if (
@@ -1432,6 +1458,7 @@ function performAction(
           g.friendlyRobber,
           g.hideBank,
           g.botTakeover,
+          g.pairedTurns,
           g.turnSeconds,
         ])
       ) {
@@ -1649,6 +1676,7 @@ function performAction(
     return;
   }
   if (["offer", "editOffer", "counterOffer"].includes(a.type)) {
+    requireRule(g.pairedLeader == null, "Only bank and port trades are allowed during the paired action phase.");
     requireRule(g.phase === "action", "Trading is available after rolling.");
     requireRule(
       g.rush || a.type !== "offer" || p === g.active,
@@ -2218,6 +2246,8 @@ export function normalizeGame(g: Game) {
   g.friendlyRobber ??= false;
   g.hideBank ??= false;
   g.botTakeover ??= true;
+  g.pairedTurns ??= false;
+  g.pairedLeader ??= null;
   g.turnSeconds ??= 0;
   g.deadline ??= null;
   g.clockKey ??= null;

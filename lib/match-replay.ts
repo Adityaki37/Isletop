@@ -32,6 +32,7 @@ export type ReplayState = Pick<
       | "goldResume"
       | "shipMoved"
       | "turnOrder"
+      | "pairedLeader"
     >
   > & {
     pause?: Pick<Game["pause"], "pausedAt" | "until" | "vote">;
@@ -110,6 +111,7 @@ export function replayState(g: Game): ReplayState {
     goldResume: g.goldResume,
     shipMoved: g.shipMoved,
     turnOrder: g.turnOrder,
+    ...(g.pairedTurns ? { pairedLeader: g.pairedLeader } : {}),
     board: v.board,
     cities: v.cities,
     phase: g.phase,

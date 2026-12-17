@@ -271,7 +271,7 @@ export default function MatchReplay({
           <p>
             {recording.summary.title} ·{" "}
             {state.turn ? `Turn ${state.turn}` : "Initial placements"} ·{" "}
-            {PHASE_LABELS[state.phase] ?? "Game replay"}
+            {state.phase === "action" && state.pairedLeader != null ? "Paired action phase" : PHASE_LABELS[state.phase] ?? "Game replay"}
             {state.pause?.pausedAt != null ? " · Game paused" : ""}
             {state.pause?.vote ? ` · Vote to ${state.pause.vote.target}` : ""}
           </p>

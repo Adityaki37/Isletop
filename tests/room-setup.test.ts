@@ -59,7 +59,7 @@ test("mode, capacity and scenario changes keep selections valid and reset depend
   const solo = changeRoomMode(custom,"solo"); assert.equal(solo.capacity,1); assert.equal(solo.botCount,0); assert.equal(solo.turnSeconds,0);
 });
 test("session draft restoration retains supported choices and rejects corrupt/dependent invalid data", () => {
-  const saved = {...defaultRoomSetup(), capacity:8, map:"lakes" as const, title:"Long island", public:true, color:5, botCount:7, target:11, turnSeconds:120, discardLimit:9, diceMode:"balanced" as const, friendlyRobber:true,hideBank:true,botTakeover:false};
+  const saved = {...defaultRoomSetup(), capacity:8, map:"lakes" as const, title:"Long island", public:true, color:5, botCount:7, target:11, turnSeconds:120, discardLimit:9, diceMode:"balanced" as const, friendlyRobber:true,hideBank:true,pairedTurns:true,botTakeover:false};
   assert.deepEqual(restoreRoomSetup(JSON.stringify(saved)),saved);
   for (const invalid of ["", "null", "[]", "{bad"]) assert.deepEqual(restoreRoomSetup(invalid),defaultRoomSetup());
   const repaired = restoreRoomSetup(JSON.stringify({...saved,mode:"solo",map:"lakes",target:21,capacity:8,botCount:7,color:12,turnSeconds:5,scenario:"fourIslands"}));
@@ -80,7 +80,7 @@ test("creation applies all room choices and unique host/bot colors before a lobb
   assert.equal(g.map,"lakes"); assert.equal(g.target,11); assert.equal(g.turnSeconds,120); assert.equal(g.players.length,8); assert.equal(g.phase,"setupSettlement");
 });
 test("server rejects invalid rule fields, room names, colors and bot counts", () => {
-  const bad = [{target:2},{target:20.5},{diceMode:"fixed"},{turnSeconds:301},{discardLimit:4},{friendlyRobber:"true"},{hideBank:1},{botTakeover:"false"},{public:"true"},{public:null},{title:""},{title:"x".repeat(41)},{title:null},{color:12},{color:0.5},{botCount:4},{botCount:-1},{botCount:1.5},{botCount:"1"},{botCount:null}];
+  const bad = [{target:2},{target:20.5},{diceMode:"fixed"},{turnSeconds:301},{discardLimit:4},{friendlyRobber:"true"},{hideBank:1},{pairedTurns:"false"},{botTakeover:"false"},{public:"true"},{public:null},{title:""},{title:"x".repeat(41)},{title:null},{color:12},{color:0.5},{botCount:4},{botCount:-1},{botCount:1.5},{botCount:"1"},{botCount:null}];
   for(const settings of bad) assert.throws(()=>applyRoomCreationOptions(createGame("BADOPT",player("a","Host")),settings));
   assert.throws(()=>applyRoomCreationOptions(createGame("BADSOL",player("a","Host"),1,false,"solo"),{botCount:1}));
   assert.throws(()=>applyRoomCreationOptions(createGame("BADRSH",player("a","Host"),4,false,"rush"),{turnSeconds:0}));

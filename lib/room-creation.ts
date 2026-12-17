@@ -4,7 +4,7 @@ import { applyAction, type Action, type Game } from "./game";
 // leave a partially created room in storage.
 export function applyRoomCreationOptions(game: Game, body: Record<string, unknown>) {
   const settings: Action = { type: "settings" };
-  for (const key of ["target", "diceMode", "turnSeconds", "discardLimit", "friendlyRobber", "hideBank", "botTakeover", "public"] as const) {
+  for (const key of ["target", "diceMode", "turnSeconds", "discardLimit", "friendlyRobber", "hideBank", "botTakeover", "pairedTurns", "public"] as const) {
     if (body[key] !== undefined) Object.assign(settings, { [key]: body[key] });
   }
   if (body.title !== undefined) settings.text = body.title as string;

@@ -189,7 +189,7 @@ export function botMove(g: Game, p: number, now = Date.now()): Action | null {
       // A temporary replacement never consents to a player trade on someone's
       // behalf. Bank trades and mandatory game choices still work normally.
       if (
-        replacingPlayer &&
+        (replacingPlayer || g.pairedLeader != null) &&
         ["offer", "accept", "completeTrade", "editOffer", "counterOffer", "prepareCounter"].includes(action.type)
       )
         continue;

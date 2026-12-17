@@ -104,6 +104,7 @@ export function applyRoomOperation(
     fresh.friendlyRobber = g.friendlyRobber;
     fresh.hideBank = g.hideBank;
     fresh.botTakeover = g.botTakeover;
+    fresh.pairedTurns = g.pairedTurns;
     fresh.turnSeconds = g.turnSeconds;
     fresh.diceMode = g.diceMode;
     fresh.revision = g.revision;

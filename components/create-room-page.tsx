@@ -180,8 +180,19 @@ export default function CreateRoomPage({ account, name, onName, busy, onCreate }
                   <Switch aria-label="Bot takeover on disconnect" aria-describedby="setup-takeover-help" checked={draft.botTakeover} onCheckedChange={botTakeover => patch({ botTakeover })} />
                 </div>
               )}
+              {draft.capacity >= 5 && draft.mode !== "rush" && (
+                <div className="room-setup-toggle">
+                  <div>
+                    <strong>Paired turns (5–6 players)</strong>
+                    <p id="setup-paired-help">{draft.pairedTurns
+                      ? "After each turn, the third player clockwise can build, play cards, trade with the bank or ports, and win. They skip the roll and can’t trade with players."
+                      : "Off means players request special building. Turn this on to give the third player clockwise an automatic action phase instead."}</p>
+                    {draft.capacity > 6 && <p>With 7 or more players, special building always applies.</p>}
+                  </div>
+                  <Switch aria-label="Paired turns" aria-describedby="setup-paired-help" checked={draft.pairedTurns} onCheckedChange={pairedTurns => patch({ pairedTurns })} />
+                </div>
+              )}
               <Button type="button" variant="secondary" onClick={() => patch(roomRuleDefaults(draft.mode, draft.scenario))}>Restore Recommended Rules</Button>
-              {draft.capacity > 4 && draft.mode !== "rush" && <p className="room-setup-help">Games with more than four players include the special building phase.</p>}
             </>}
             {step === "room" && <>
               <div className="room-setup-form-grid">

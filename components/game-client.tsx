@@ -55,7 +55,7 @@ import Spectators from "./spectators";
 import { useRememberGame } from "./game-reconnect";
 import TurnTimerControl from "./turn-timer-control";
 import { useTablePresence } from "./use-table-presence";
-import { seatsInTurnOrder } from "@/lib/turn-order";
+import { seatsInTurnOrder, usesPairedTurns } from "@/lib/turn-order";
 import { useLiveTable } from "./use-live-table";
 import { useTableControls } from "./use-table-controls";
 import TablePause from "./table-pause";
@@ -274,6 +274,7 @@ function Chat({
 function Rules({
   discardLimit = 7,
   friendlyRobber = false,
+  pairedTurns = false,
   mode = "base",
   diceMode = "random",
   scenario = "newShores",
@@ -282,6 +283,7 @@ function Rules({
 }: {
   discardLimit?: number;
   friendlyRobber?: boolean;
+  pairedTurns?: boolean;
   mode?: GameMode;
   diceMode?: "random" | "balanced";
   scenario?: SeafarersScenario;
@@ -395,7 +397,7 @@ function Rules({
         </>
       )}
       <p>
-        <strong>Win:</strong> Reach the point target on your own normal turn.
+        <strong>Win:</strong> Reach the point target on your own turn{pairedTurns ? " or during your paired action phase" : ""}.
         Settlements score 1 and cities 2.{" "}
         {usesCitiesKnights(mode)
           ? "Metropolises add 2; the Merchant, Island Defender and revealed victory cards each add 1. "
@@ -490,12 +492,20 @@ function Rules({
         <strong>Trade:</strong>{" "}
         {mode === "rush"
           ? "Any two players can trade."
+          : pairedTurns ? "Player trades must involve the roller and are allowed only during the roller’s action phase."
           : "Player trades must involve the active player."}
         The bank exchanges 4:1; ports improve this to 3:1 or 2:1.
       </p>
-      {mode !== "rush" && (
+      {pairedTurns ? (
         <p>
-          <strong>{usesCitiesKnights(mode) ? "5–6" : "5–8"} players:</strong>{" "}
+          <strong>Paired turns</strong> After the roller finishes, the third player clockwise
+          in turn order gets an action phase. They can build, play cards, trade with the
+          bank or ports, and win. They cannot roll or trade with players. The next roll
+          goes to the player immediately after the original roller.
+        </p>
+      ) : mode !== "rush" && (
+        <p>
+          <strong>Special building (5+ players)</strong>{" "}
           Use the red flag to request a building phase after another player's
           normal turn. You can{" "}
           {usesCitiesKnights(mode)
@@ -1214,6 +1224,7 @@ export default function GameClient({ initialPage }: { initialPage?: "create" | "
     : g.phase === "citiesChoice" && g.cities?.choice ? CHOICE_LABELS[g.cities.choice.kind]
     : g.phase === "roadBuilding" ? `Place ${g.freeRoads} Free Routes`
     : g.phase === "special" ? "Special Building Phase"
+    : g.pairedLeader != null ? "Paired action phase"
     : g.rush ? "Trade and Build · Automatic Rolls" : "Trade and Build";
   const copy = async () => {
     try {
@@ -2269,6 +2280,17 @@ export default function GameClient({ initialPage }: { initialPage?: "create" | "
                   }
                 />
               </div>
+              {g.mode !== "rush" && g.capacity >= 5 && (
+                <div className="settings-row">
+                  <span>Paired turns (5–6 players)</span>
+                  <Switch
+                    aria-label="Paired turns"
+                    checked={g.pairedTurns}
+                    disabled={busy || me !== 0}
+                    onCheckedChange={(pairedTurns) => send({ type: "settings", pairedTurns })}
+                  />
+                </div>
+              )}
               {g.mode !== "solo" && (
                 <div className="settings-row">
                   <span>Bot takeover on disconnect</span>
@@ -2376,7 +2398,9 @@ export default function GameClient({ initialPage }: { initialPage?: "create" | "
                     ? g.mode === "duel"
                       ? "Two players are needed for 1v1."
                       : `At least ${minimumPlayers(g.mode, g.capacity)} players are needed to start.`
-                    : g.boardPlayers > 4
+                    : usesPairedTurns(g)
+                      ? "Paired turns enabled. The third player clockwise acts after the roller."
+                    : g.boardPlayers > 4 && !g.rush
                       ? "Special building phase enabled."
                       : "All players must be ready before starting."}
               </p>
@@ -2567,6 +2591,7 @@ export default function GameClient({ initialPage }: { initialPage?: "create" | "
                 <div className="turn-controls">
                   {me >= 0 &&
                     g.boardPlayers > 4 &&
+                    !usesPairedTurns(g) &&
                     !g.rush &&
                     g.turn > 0 &&
                     g.phase !== "finished" && (
@@ -2668,8 +2693,8 @@ export default function GameClient({ initialPage }: { initialPage?: "create" | "
                           <img src={goodImage(r)} alt="" draggable={false} />
                           <strong>{modal === "discard" ? Math.max(0, (hand[r] ?? 0) - (want[r] ?? 0)) : (modal === "trade" || modal === "bank") ? Math.max(0, (hand[r] ?? 0) - (give[r] ?? 0)) : hand[r] ?? 0}</strong>
                         </button> : <button className="resource-card hand-resource-card" type="button" data-hand-card={r}
-                          aria-label={`Trade ${LABELS[r]}`} disabled={busy || g.phase !== "action"}
-                          onClick={() => open(g.mode === "solo" ? "bank" : "trade")}>
+                          aria-label={`Trade ${LABELS[r]}`} disabled={busy || g.phase !== "action" || (g.pairedLeader != null && !myTurn)}
+                          onClick={() => open(g.mode === "solo" || g.pairedLeader != null ? "bank" : "trade")}>
                           <img src={goodImage(r)} alt="" draggable={false} />
                           <strong>{hand[r] ?? 0}</strong>
                         </button>}
@@ -2706,7 +2731,7 @@ export default function GameClient({ initialPage }: { initialPage?: "create" | "
                   </TooltipProvider>
                   <TooltipProvider delayDuration={150}>
                     <div className="build-bar">
-                      <Button className="dock-action dock-trade" disabled={busy || !normal} onClick={() => open(g.mode === "solo" ? "bank" : "trade")}>
+                      <Button className="dock-action dock-trade" disabled={busy || !normal} onClick={() => open(g.mode === "solo" || g.pairedLeader != null ? "bank" : "trade")}>
                         <ArrowRightLeft aria-hidden="true" />
                         <span>Trade</span>
                       </Button>
@@ -3006,6 +3031,7 @@ export default function GameClient({ initialPage }: { initialPage?: "create" | "
               <Rules
                 discardLimit={g?.discardLimit}
                 friendlyRobber={g?.friendlyRobber}
+                pairedTurns={!!g && usesPairedTurns(g)}
                 mode={g?.mode}
                 diceMode={g?.diceMode}
                 scenario={g?.scenario}
@@ -3066,7 +3092,7 @@ export default function GameClient({ initialPage }: { initialPage?: "create" | "
             )}
             {modal === "tradeHub" && g && (
               <div className="trade-hub-choices">
-                <Button disabled={busy || !normal || g.mode === "solo"} onClick={() => open("trade")}>
+                <Button disabled={busy || !normal || g.mode === "solo" || g.pairedLeader != null} onClick={() => open("trade")}>
                   Trade with Players<small>Choose partners and offer cards</small>
                 </Button>
                 <Button disabled={busy || !normal} onClick={() => open("bank")}>
@@ -3180,7 +3206,7 @@ export default function GameClient({ initialPage }: { initialPage?: "create" | "
                 <div className="trade-hub-tabs">
                   <Button
                     variant="secondary"
-                    disabled={g.mode === "solo" || (!g.rush && g.active !== me)}
+                    disabled={g.mode === "solo" || g.pairedLeader != null || (!g.rush && g.active !== me)}
                     onClick={() => open("trade")}
                   >
                     Players

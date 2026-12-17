@@ -45,6 +45,7 @@ export function gameSounds(previous: View | null, next: View): Sound[] {
           g.friendlyRobber,
           g.hideBank,
           g.botTakeover,
+          g.pairedTurns,
           g.public,
         ].join("|");
       if (settings(previous) !== settings(next))

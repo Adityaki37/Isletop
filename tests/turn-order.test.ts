@@ -1,3 +1,5 @@
+import { emptyHand } from "../lib/board";
+import { applyRoomCreationOptions } from "../lib/room-creation";
 import test from "node:test";
 import assert from "node:assert/strict";
 import {
@@ -6,6 +8,7 @@ import {
   addPlayer,
   applyAction,
   actor,
+  bankRate,
   view,
   normalizeGame,
   advanceClock,
@@ -127,4 +130,111 @@ test("old saves retain their existing order and different shuffles can choose an
     seatsInTurnOrder({ ...fresh, turnOrder: [0, 0, 2, 3] }),
     [0, 1, 2, 3],
   );
+});
+
+function pairedGame(n: number) {
+  const g = lobby(n);
+  applyRoomCreationOptions(g, { pairedTurns: true });
+  g.players.forEach(p => { p.ready = true; });
+  applyAction(g, 0, { type: "start" }, () => 0.42);
+  setup(g);
+  return g;
+}
+
+test("paired turns follow the shuffled order, including wraparound and reload", () => {
+  for (const n of [5, 6]) {
+    let g = pairedGame(n);
+    const order = seatsInTurnOrder(g);
+    for (let i = 0; i < n; i++) {
+      const leader = order[i], partner = order[(i + 3) % n];
+      assert.equal(g.phase, "roll");
+      assert.equal(g.active, leader);
+      assert.throws(() => applyAction(g, partner, { type: "specialBuild", requested: true }), /Paired turns/);
+      applyAction(g, leader, { type: "roll" }, () => 0.2);
+      const dice = [...g.dice];
+      applyAction(g, leader, { type: "end" });
+      g = normalizeGame(structuredClone(g));
+      assert.equal(g.phase, "action");
+      assert.equal(actor(g), partner);
+      assert.equal(view(g, null).pairedLeader, leader);
+      assert.equal(replayState(g).pairedLeader, leader);
+      assert.equal(g.turn, i + 1);
+      assert.deepEqual(g.dice, dice);
+      assert.throws(() => applyAction(g, partner, { type: "roll" }));
+      assert.throws(() => applyAction(g, leader, { type: "end" }));
+      applyAction(g, partner, { type: "end" });
+      assert.equal(g.pairedLeader, null);
+      assert.equal(g.active, order[(i + 1) % n]);
+      assert.equal(g.turn, i + 2);
+    }
+  }
+});
+
+test("paired player gets a fresh card allowance, bank trades and immediate victory", () => {
+  const g = pairedGame(5);
+  const [leader, , , partner] = seatsInTurnOrder(g);
+  g.phase = "action";
+  g.devPlayed = true;
+  g.shipMoved = true;
+  applyAction(g, leader, { type: "end" });
+  assert.equal(g.shipMoved, false);
+  const pl = g.players[partner];
+  pl.dev.push({ kind: "plenty", bought: 0 }, { kind: "plenty", bought: 0 });
+  const plenty = { type: "plenty", resources: { ...emptyHand(), wood: 2 } };
+  applyAction(g, partner, plenty);
+  assert.throws(() => applyAction(g, partner, plenty), /only one/);
+  const give = { ...emptyHand(), wood: bankRate(g, partner, "wood") };
+  const want = { ...emptyHand(), ore: 1 };
+  pl.hand = { ...give };
+  assert.throws(() => applyAction(g, partner, { type: "offer", give, want }), /bank and port/);
+  applyAction(g, partner, { type: "bankTrade", give, want });
+  assert.equal(pl.hand.ore, 1);
+  g.target = 3;
+  pl.hand = { ...emptyHand(), ore: 3, wheat: 2 };
+  const id = g.board.vertices.find(v => v.owner === partner)!.id;
+  applyAction(g, partner, { type: "city", id });
+  assert.equal(g.winner, partner);
+  assert.equal(g.phase, "finished");
+  applyRoomOperation(g, { id: "host", aliases: [], account: null }, { op: "rematch" }, "player");
+  assert.equal(g.pairedTurns, true);
+  assert.equal(g.pairedLeader, null);
+});
+
+test("paired timer expires into the next roll and other table sizes keep their rules", () => {
+  const g = pairedGame(6);
+  const order = seatsInTurnOrder(g);
+  applyAction(g, g.active, { type: "roll" }, () => 0.2);
+  const deadline = g.deadline!;
+  advanceClock(g, deadline, () => 0.2);
+  assert.equal(g.active, order[3]);
+  assert.equal(g.deadline, deadline + g.turnSeconds * 1000);
+  advanceClock(g, g.deadline!, () => 0.2);
+  assert.equal(g.phase, "roll");
+  assert.equal(g.active, order[1]);
+  for (const n of [4, 7]) {
+    const room = pairedGame(n);
+    const [first, second] = seatsInTurnOrder(room);
+    room.phase = "action";
+    if (n === 7) applyAction(room, second, { type: "specialBuild", requested: true });
+    applyAction(room, first, { type: "end" });
+    assert.equal(room.phase, n === 7 ? "special" : "roll");
+    assert.equal(actor(room), second);
+  }
+});
+
+test("paired turns also hand off correctly in turn-based expansion rooms", () => {
+  for (const mode of ["seafarers", "citiesKnights", "seafarersCitiesKnights"] as const) {
+    const g = createGame("PAIRS2", player("host", "Host"), 6, false, mode);
+    applyRoomCreationOptions(g, { pairedTurns: true, botCount: 4 });
+    applyAction(g, 0, { type: "start" }, () => 0.42);
+    const order = seatsInTurnOrder(g);
+    g.turn = 1;
+    g.phase = "action";
+    applyAction(g, order[0], { type: "end" });
+    assert.equal(actor(g), order[3]);
+    assert.equal(g.phase, "action");
+    applyAction(g, order[3], { type: "end" });
+    assert.equal(actor(g), order[1]);
+    assert.equal(g.phase, "roll");
+  }
 });

@@ -23,3 +23,12 @@ export function seatsAfter(game: OrderedSeats, seat: number): number[] {
 export function nextTurnSeat(game: OrderedSeats, seat: number): number {
   return seatsAfter(game, seat)[0] ?? seat;
 }
+
+export function usesPairedTurns(g: {
+  pairedTurns: boolean;
+  mode: string;
+  players: readonly unknown[];
+}) {
+  return g.pairedTurns && g.mode !== "rush" &&
+    (g.players.length === 5 || g.players.length === 6);
+}
