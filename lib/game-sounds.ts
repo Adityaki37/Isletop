@@ -44,6 +44,7 @@ export function gameSounds(previous: View | null, next: View): Sound[] {
           g.discardLimit,
           g.friendlyRobber,
           g.hideBank,
+          g.botTakeover,
           g.public,
         ].join("|");
       if (settings(previous) !== settings(next))

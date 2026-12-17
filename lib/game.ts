@@ -264,6 +264,7 @@ export type Game = {
   discardLimit: number;
   friendlyRobber: boolean;
   hideBank: boolean;
+  botTakeover: boolean;
   turnSeconds: number;
   deadline: number | null;
   clockKey: string | null;
@@ -356,6 +357,7 @@ export type Action = {
   discardLimit?: number;
   friendlyRobber?: boolean;
   hideBank?: boolean;
+  botTakeover?: boolean;
   turnSeconds?: number;
   enabled?: boolean;
   color?: number;
@@ -459,6 +461,7 @@ export function createGame(
     discardLimit: ["duel", "rush"].includes(mode) ? 9 : 7,
     friendlyRobber: false,
     hideBank: false,
+    botTakeover: true,
     turnSeconds:
       mode === "solo" ? 0 : mode === "rush" ? 5 : mode === "duel" ? 30 : 60,
     deadline: null,
@@ -1356,7 +1359,7 @@ function performAction(
             a.text.length <= 40,
           "Choose a room name with 1–40 characters.",
         );
-      for (const field of ["public", "friendlyRobber", "hideBank"] as const)
+      for (const field of ["public", "friendlyRobber", "hideBank", "botTakeover"] as const)
         if (a[field] !== undefined)
           requireRule(typeof a[field] === "boolean", "Invalid room setting.");
       const before = JSON.stringify([
@@ -1369,6 +1372,7 @@ function performAction(
         g.discardLimit,
         g.friendlyRobber,
         g.hideBank,
+        g.botTakeover,
         g.turnSeconds,
       ]);
       if (switching) {
@@ -1403,6 +1407,7 @@ function performAction(
       if (a.turnSeconds !== undefined) g.turnSeconds = a.turnSeconds;
       if (a.friendlyRobber !== undefined) g.friendlyRobber = a.friendlyRobber;
       if (a.hideBank !== undefined) g.hideBank = a.hideBank;
+      if (a.botTakeover !== undefined) g.botTakeover = a.botTakeover;
       if (a.public !== undefined) g.public = a.public;
       if (a.text !== undefined) g.title = a.text.trim();
       if (
@@ -1426,6 +1431,7 @@ function performAction(
           g.discardLimit,
           g.friendlyRobber,
           g.hideBank,
+          g.botTakeover,
           g.turnSeconds,
         ])
       ) {
@@ -2211,6 +2217,7 @@ export function normalizeGame(g: Game) {
   g.discardLimit ??= 7;
   g.friendlyRobber ??= false;
   g.hideBank ??= false;
+  g.botTakeover ??= true;
   g.turnSeconds ??= 0;
   g.deadline ??= null;
   g.clockKey ??= null;

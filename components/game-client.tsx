@@ -2269,6 +2269,17 @@ export default function GameClient({ initialPage }: { initialPage?: "create" | "
                   }
                 />
               </div>
+              {g.mode !== "solo" && (
+                <div className="settings-row">
+                  <span>Bot takeover on disconnect</span>
+                  <Switch
+                    aria-label="Bot takeover on disconnect"
+                    checked={g.botTakeover}
+                    disabled={busy || me !== 0}
+                    onCheckedChange={(botTakeover) => send({ type: "settings", botTakeover })}
+                  />
+                </div>
+              )}
               {me >= 0 && (
                 <div className="settings-row">
                   <span>Your Color</span>

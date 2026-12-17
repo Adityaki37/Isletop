@@ -169,6 +169,17 @@ export default function CreateRoomPage({ account, name, onName, busy, onCreate }
               </div>
               <div className="room-setup-toggle"><div><strong>Friendly robber</strong><p>{draft.friendlyRobber ? "Players with two or fewer visible points are protected from the robber." : "The robber can target any player."}</p></div><Switch aria-label="Friendly robber" checked={draft.friendlyRobber} onCheckedChange={friendlyRobber => patch({ friendlyRobber })} /></div>
               <div className="room-setup-toggle"><div><strong>Hide bank card counts</strong><p>{draft.hideBank ? "Remaining bank card counts are hidden." : "Everyone can see the remaining bank card counts."}</p></div><Switch aria-label="Hide bank card counts" checked={draft.hideBank} onCheckedChange={hideBank => patch({ hideBank })} /></div>
+              {draft.mode !== "solo" && (
+                <div className="room-setup-toggle">
+                  <div>
+                    <strong>Bot takeover on disconnect</strong>
+                    <p id="setup-takeover-help">{draft.botTakeover
+                      ? "A bot plays for disconnected players until they return."
+                      : "Disconnected seats stay under player control. Timers still apply, and bots added to the room keep playing."}</p>
+                  </div>
+                  <Switch aria-label="Bot takeover on disconnect" aria-describedby="setup-takeover-help" checked={draft.botTakeover} onCheckedChange={botTakeover => patch({ botTakeover })} />
+                </div>
+              )}
               <Button type="button" variant="secondary" onClick={() => patch(roomRuleDefaults(draft.mode, draft.scenario))}>Restore Recommended Rules</Button>
               {draft.capacity > 4 && draft.mode !== "rush" && <p className="room-setup-help">Games with more than four players include the special building phase.</p>}
             </>}

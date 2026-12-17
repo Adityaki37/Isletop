@@ -27,7 +27,8 @@ export function botSeats(g: Game, expires: (number | null)[], now: number) {
   if (["lobby", "finished"].includes(g.phase) || g.mode === "solo") return [];
   return g.players.flatMap((seat, p) =>
     seat.bot ||
-    (expires[p] !== null &&
+    (g.botTakeover !== false &&
+      expires[p] !== null &&
       expires[p] !== undefined &&
       expires[p]! + BOT_DISCONNECT_GRACE <= now)
       ? [p]

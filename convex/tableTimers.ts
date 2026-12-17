@@ -71,7 +71,7 @@ export async function scheduleTable(
           for (const t of Object.values(offer.preparingUntil))
             if (t > now) events.push(t);
         }
-      const times = await connectionTimes(ctx, g),
+      const times = g.botTakeover ? await connectionTimes(ctx, g) : [],
         seats = botSeats(g, times, now);
       for (const t of times)
         if (t !== null && t + BOT_DISCONNECT_GRACE > now)

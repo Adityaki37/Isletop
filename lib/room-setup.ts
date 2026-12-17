@@ -26,6 +26,7 @@ export type RoomRules = {
   discardLimit: number;
   friendlyRobber: boolean;
   hideBank: boolean;
+  botTakeover: boolean;
 };
 export type RoomSetup = RoomRules & {
   mode: GameMode;
@@ -52,6 +53,7 @@ export function roomRuleDefaults(mode: GameMode, scenario: SeafarersScenario = "
     discardLimit: mode === "duel" || mode === "rush" ? 9 : 7,
     friendlyRobber: false,
     hideBank: false,
+    botTakeover: true,
   };
 }
 export function defaultRoomSetup(): RoomSetup {
@@ -93,7 +95,7 @@ export function restoreRoomSetup(text: string): RoomSetup {
     const turnSeconds = raw.turnSeconds === 12000 ? 200 : raw.turnSeconds;
     if (mode === "rush" ? ROOM_ROLL_SPEEDS.includes(turnSeconds) : validTurnSeconds(turnSeconds)) draft.turnSeconds = turnSeconds;
     if (Number.isInteger(raw.discardLimit) && raw.discardLimit >= 5 && raw.discardLimit <= 20) draft.discardLimit = raw.discardLimit;
-    for (const key of ["friendlyRobber", "hideBank"] as const) if (typeof raw[key] === "boolean") draft[key] = raw[key];
+    for (const key of ["friendlyRobber", "hideBank", "botTakeover"] as const) if (typeof raw[key] === "boolean") draft[key] = raw[key];
     return draft;
   } catch { return fallback; }
 }

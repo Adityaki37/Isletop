@@ -1,8 +1,9 @@
 import test from "node:test";
+import { botSeats } from "../lib/disconnect-bots";
 import assert from "node:assert/strict";
 import { applyRoomCreationOptions } from "../lib/room-creation";
 import { ROOM_MODES, ROOM_ROLL_SPEEDS, ROOM_TURN_SPEEDS, changeRoomCapacity, changeRoomMode, changeRoomScenario, defaultRoomSetup, restoreRoomSetup, roomCapacities, roomRuleDefaults, roomStep, roomTimerLabel } from "../lib/room-setup";
-import { AVAILABLE_GAME_MODES, TURN_SPEEDS, addPlayer, applyAction, createGame, player, refreshLobbyBoard } from "../lib/game";
+import { AVAILABLE_GAME_MODES, TURN_SPEEDS, addPlayer, applyAction, createGame, player, refreshLobbyBoard, normalizeGame, view } from "../lib/game";
 import { RUSH_SPEEDS } from "../lib/rush";
 import { BASE_MAPS, baseMapAvailable, makeBaseBoard } from "../lib/base-maps";
 import { SEAFARERS_SCENARIOS } from "../lib/scenarios";
@@ -58,7 +59,7 @@ test("mode, capacity and scenario changes keep selections valid and reset depend
   const solo = changeRoomMode(custom,"solo"); assert.equal(solo.capacity,1); assert.equal(solo.botCount,0); assert.equal(solo.turnSeconds,0);
 });
 test("session draft restoration retains supported choices and rejects corrupt/dependent invalid data", () => {
-  const saved = {...defaultRoomSetup(), capacity:8, map:"lakes" as const, title:"Long island", public:true, color:5, botCount:7, target:11, turnSeconds:120, discardLimit:9, diceMode:"balanced" as const, friendlyRobber:true,hideBank:true};
+  const saved = {...defaultRoomSetup(), capacity:8, map:"lakes" as const, title:"Long island", public:true, color:5, botCount:7, target:11, turnSeconds:120, discardLimit:9, diceMode:"balanced" as const, friendlyRobber:true,hideBank:true,botTakeover:false};
   assert.deepEqual(restoreRoomSetup(JSON.stringify(saved)),saved);
   for (const invalid of ["", "null", "[]", "{bad"]) assert.deepEqual(restoreRoomSetup(invalid),defaultRoomSetup());
   const repaired = restoreRoomSetup(JSON.stringify({...saved,mode:"solo",map:"lakes",target:21,capacity:8,botCount:7,color:12,turnSeconds:5,scenario:"fourIslands"}));
@@ -79,7 +80,7 @@ test("creation applies all room choices and unique host/bot colors before a lobb
   assert.equal(g.map,"lakes"); assert.equal(g.target,11); assert.equal(g.turnSeconds,120); assert.equal(g.players.length,8); assert.equal(g.phase,"setupSettlement");
 });
 test("server rejects invalid rule fields, room names, colors and bot counts", () => {
-  const bad = [{target:2},{target:20.5},{diceMode:"fixed"},{turnSeconds:301},{discardLimit:4},{friendlyRobber:"true"},{hideBank:1},{public:"true"},{public:null},{title:""},{title:"x".repeat(41)},{title:null},{color:12},{color:0.5},{botCount:4},{botCount:-1},{botCount:1.5},{botCount:"1"},{botCount:null}];
+  const bad = [{target:2},{target:20.5},{diceMode:"fixed"},{turnSeconds:301},{discardLimit:4},{friendlyRobber:"true"},{hideBank:1},{botTakeover:"false"},{public:"true"},{public:null},{title:""},{title:"x".repeat(41)},{title:null},{color:12},{color:0.5},{botCount:4},{botCount:-1},{botCount:1.5},{botCount:"1"},{botCount:null}];
   for(const settings of bad) assert.throws(()=>applyRoomCreationOptions(createGame("BADOPT",player("a","Host")),settings));
   assert.throws(()=>applyRoomCreationOptions(createGame("BADSOL",player("a","Host"),1,false,"solo"),{botCount:1}));
   assert.throws(()=>applyRoomCreationOptions(createGame("BADRSH",player("a","Host"),4,false,"rush"),{turnSeconds:0}));
@@ -109,4 +110,21 @@ test("1v1 Base selection generates the standard sequence through create, refresh
   assert(standardRing(g)); refreshLobbyBoard(g); assert(standardRing(g));
   addPlayer(g,player("b","Friend")); g.players.forEach(p=>p.ready=true); applyAction(g,0,{type:"start"}); assert(standardRing(g));
   assert.equal(g.board.tiles.length,makeBaseBoard(2,"base").tiles.length);
+});
+
+test("disconnect takeover is optional and independent of starting bots", () => {
+  const g = createGame("BOTOPT", player("host", "Host"), 4);
+  assert.equal(g.botTakeover, true);
+  applyRoomCreationOptions(g, { botTakeover: false, botCount: 1 });
+  assert.equal(g.botTakeover, false);
+  applyAction(g, 0, { type: "settings", botTakeover: true });
+  assert.equal(g.botTakeover, true);
+  applyAction(g, 0, { type: "settings", botTakeover: false });
+  applyAction(g, 0, { type: "start" });
+  const now = Date.now();
+  assert.deepEqual(botSeats(g, [0, null], now), [1]);
+  assert.equal(view(g, null).botTakeover, false);
+  const legacy = JSON.parse(JSON.stringify(g));
+  delete legacy.botTakeover;
+  assert.deepEqual(botSeats(normalizeGame(legacy), [0, null], now), [0, 1]);
 });
